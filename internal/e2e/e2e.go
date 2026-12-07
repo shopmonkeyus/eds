@@ -104,7 +104,8 @@ func dbchangeEventMatches(event internal.DBChangeEvent, event2 internal.DBChange
 	return nil
 }
 
-func publishDBChangeEvent(logger logger.Logger, js jetstream.JetStream, table string, operation string, modelVersion string, payload string) (*internal.DBChangeEvent, error) {
+// diff names the changed columns of an UPDATE; it defaults to name.
+func publishDBChangeEvent(logger logger.Logger, js jetstream.JetStream, table string, operation string, modelVersion string, payload string, diff ...string) (*internal.DBChangeEvent, error) {
 	var event internal.DBChangeEvent
 	event.ID = util.Hash(time.Now())
 	event.Operation = operation
@@ -121,6 +122,9 @@ func publishDBChangeEvent(logger logger.Logger, js jetstream.JetStream, table st
 		event.After = json.RawMessage([]byte(payload))
 		if event.Operation == "UPDATE" {
 			event.Diff = []string{"name"}
+			if len(diff) > 0 {
+				event.Diff = diff
+			}
 		}
 	}
 	event.Imported = false
@@ -325,6 +329,21 @@ func runDBChangeUpdateTest(logger logger.Logger, _ *nats.Conn, js jetstream.JetS
 	return readResult(*event)
 }
 
+// quotedValuePayload holds the PostgreSQL driver's dollar-quote tag, and the tag missing its last dollar, next to a
+// single quote. Each SQL driver must store it exactly as sent. Its updatedDate is later than the row's, because the
+// Snowflake driver only applies an update that is newer than the stored row.
+const quotedValuePayload = `{"id":"12345","name":"it's $_H_$ quoted, a=b$_H_","updatedDate":"2026-02-02T12:30:00.000Z"}`
+
+func runDBChangeQuotedValueTest(logger logger.Logger, _ *nats.Conn, js jetstream.JetStream, readResult checkValidEvent) error {
+	// A real update changes updatedDate too, so the diff names it and the SQL drivers store it.
+	event, err := publishDBChangeEvent(logger, js, "order", "UPDATE", modelVersion, quotedValuePayload, "name", "updatedDate")
+	if err != nil {
+		return err
+	}
+	time.Sleep(eventDeliverDelay)
+	return readResult(*event)
+}
+
 func runDBChangeDeleteTest(logger logger.Logger, _ *nats.Conn, js jetstream.JetStream, readResult checkValidEvent) error {
 	event, err := publishDBChangeEvent(logger, js, "order", "DELETE", modelVersion, defaultPayload)
 	if err != nil {
@@ -453,6 +472,16 @@ func RunTests(logger logger.Logger, only []string) (bool, error) {
 				} else {
 					atomic.AddUint32(&pass, 1)
 					logger.Info("✅ dbchange update test: %s succeeded in %s", name, time.Since(testStarted))
+				}
+				testStarted = time.Now()
+				if err := runDBChangeQuotedValueTest(logger, nc, js, func(event internal.DBChangeEvent) error {
+					return test.Validate(_logger, tmpdir, url, event)
+				}); err != nil {
+					atomic.AddUint32(&fail, 1)
+					logger.Error("🔴 dbchange quoted value test: %s failed: %s", name, err)
+				} else {
+					atomic.AddUint32(&pass, 1)
+					logger.Info("✅ dbchange quoted value test: %s succeeded in %s", name, time.Since(testStarted))
 				}
 				testStarted = time.Now()
 				if err := runDBChangeDeleteTest(logger, nc, js, func(event internal.DBChangeEvent) error {
