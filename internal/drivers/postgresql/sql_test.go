@@ -3,6 +3,7 @@ package postgresql
 import (
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/shopmonkeyus/eds/internal"
@@ -29,6 +30,47 @@ func TestQuoteIdentifierAlwaysQuotes(t *testing.T) {
 	assert.Equal(t, `"number"`, quoteIdentifier("number"))
 	assert.Equal(t, `"archived"`, quoteIdentifier("archived"))
 	assert.Equal(t, `"status"`, quoteIdentifier("status"))
+}
+
+func TestQuoteString(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{name: "empty", in: "", want: `''`},
+		{name: "safe characters", in: "hello world", want: `'hello world'`},
+		{name: "single quote", in: "it's", want: `$_H_$it's$_H_$`},
+		{name: "backslash is dollar-quoted", in: `C:\path`, want: `$_H_$C:\path$_H_$`},
+		{name: "null character is dropped", in: "a\x00b", want: `'ab'`},
+		{name: "the tag", in: "it's $_H_$ here", want: `'it''s $_H_$ here'`},
+		{name: "the tag without its last dollar", in: "a=b$_H_", want: `'a=b$_H_'`},
+		// The quote forces dollar-quoting, so the tag would end the literal and run the rest.
+		{name: "the tag and a statement", in: "x'$_H_$; DROP TABLE bystander; --", want: `'x''$_H_$; DROP TABLE bystander; --'`},
+		{name: "the tag and a backslash", in: `a\b $_H_$`, want: ` E'a\\b $_H_$'`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, quoteString(tc.in))
+		})
+	}
+}
+
+// A dollar-quoted literal ends at the first tag, so the value inside must never contain one.
+func TestQuoteStringNeverLeavesTheTagInsideADollarQuote(t *testing.T) {
+	for _, in := range []string{"$_H_$", "$_H_", "a$_H_$b", "a$_H_", "$_H_$_H_$", "'$_H_$'", "x$_H_$_H_$y"} {
+		got := quoteString(in)
+		if strings.HasPrefix(got, magicEscape) {
+			inner := strings.TrimSuffix(strings.TrimPrefix(got, magicEscape), magicEscape)
+			assert.NotContains(t, inner, magicEscapeOpening, in)
+		}
+	}
+}
+
+func TestQuoteValueQuotesStringPointersAndArrays(t *testing.T) {
+	s := "it's $_H_$"
+	assert.Equal(t, `'it''s $_H_$'`, quoteValue(&s))
+	assert.Equal(t, `'["$_H_$"]'`, quoteValue([]interface{}{"$_H_$"}))
 }
 
 func getOrderSchema() *internal.Schema {
