@@ -11,7 +11,7 @@ import (
 	"github.com/shopmonkeyus/eds/internal/util"
 )
 
-var companyIDRE = regexp.MustCompile(`^dbchange\.\*\.\*\.([a-f0-9-]+)\.`)
+var companyIDRE = regexp.MustCompile(`^dbchange\.\*\.\*\.([a-z0-9-]+)\.`)
 var sessionIDRE = regexp.MustCompile(`^eds.notify.([a-f0-9-]+)\.`)
 
 func extractCompanyIdFromDBChangeSubscription(sub string) string {
