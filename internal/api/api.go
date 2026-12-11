@@ -91,6 +91,16 @@ func GetNatsURL(firstLetter string) (string, error) {
 	return env.NATS, nil
 }
 
+// IsKnownAPIURL reports whether url is the API of a Shopmonkey environment
+func IsKnownAPIURL(url string) bool {
+	for _, env := range environments {
+		if env.API == url {
+			return true
+		}
+	}
+	return false
+}
+
 func getEnvironment(code string) (environment, error) {
 	code = strings.ToUpper(strings.TrimSpace(code))
 	if code == "" {
