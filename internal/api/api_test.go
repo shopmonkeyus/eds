@@ -35,3 +35,13 @@ func TestGetNatsURL(t *testing.T) {
 	_, err := GetNatsURL("X")
 	assert.Error(t, err)
 }
+
+func TestIsKnownAPIURL(t *testing.T) {
+	for code, env := range environments {
+		assert.True(t, IsKnownAPIURL(env.API), code)
+	}
+
+	assert.False(t, IsKnownAPIURL("https://example.com"))
+	assert.False(t, IsKnownAPIURL("https://api.shopmonkey.cloud/"))
+	assert.False(t, IsKnownAPIURL(""))
+}
