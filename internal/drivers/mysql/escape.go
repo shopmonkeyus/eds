@@ -162,11 +162,11 @@ func appendSQLArgBool(buf []byte, v bool) []byte {
 	return append(buf, '0')
 }
 
-// Mysql databases can be run with NO_BACKSLASH_ESCAPES, so we need an escape strategy
-// that works in both modes. This function converts strings with single quotes, backslashes,
-// and null characters (sometimes used to terminate strings) as binary
+// MySQL may run with NO_BACKSLASH_ESCAPES, where a backslash is a plain character.
+// A string with a quote, backslash or NUL is sent as a utf8mb4 hex literal, which
+// reads the same in either mode; any other string needs no escaping
 func appendSQLArgString(buf []byte, s string) []byte {
-	if strings.ContainsAny(s, "'\\\x00") { // single quote, single backslash, and null character
+	if strings.ContainsAny(s, "'\\\x00") { // single quote, single backslash, and NUL character
 		buf = append(buf, "_utf8mb4 X'"...)
 		buf = hex.AppendEncode(buf, []byte(s))
 		return append(buf, '\'')
