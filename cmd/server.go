@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -560,24 +561,26 @@ var serverCmd = &cobra.Command{
 		restart := func() {
 			if configured {
 				logger.Info("need to restart")
-				statusCode, err := util.HTTPGetStatus(http.DefaultClient, fmt.Sprintf("http://127.0.0.1:%d/control/restart", port))
+				resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/control/restart", port))
 				if err != nil {
 					logger.Error("restart failed: %s", err)
 					return
 				}
-				logger.Debug("restart response: %d", statusCode)
+				resp.Body.Close()
+				logger.Debug("restart response: %d", resp.StatusCode)
 			}
 		}
 
 		shutdown := func(msg string, deleted bool) {
 			if configured {
 				logger.Info("shutdown requested: %s", msg)
-				statusCode, err := util.HTTPGetStatus(http.DefaultClient, fmt.Sprintf("http://127.0.0.1:%d/control/shutdown", port))
+				resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/control/shutdown", port))
 				if err != nil {
 					logger.Fatal("shutdown failed: %s", err)
 					return
 				}
-				logger.Debug("shutdown response: %d", statusCode)
+				resp.Body.Close()
+				logger.Debug("shutdown response: %d", resp.StatusCode)
 				if deleted {
 					logger.Info("shutdown successful")
 					viper.Set("server_id", "")
@@ -592,16 +595,17 @@ var serverCmd = &cobra.Command{
 		pause := func() error {
 			if configured {
 				logger.Info("server pause requested")
-				statusCode, err := util.HTTPGetStatus(http.DefaultClient, fmt.Sprintf("http://127.0.0.1:%d/control/pause", port))
+				resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/control/pause", port))
 				if err != nil {
 					logger.Error("pause failed: %s", err)
 					return err
 				}
-				logger.Debug("pause response: %d", statusCode)
-				if statusCode == http.StatusOK {
+				resp.Body.Close()
+				logger.Debug("pause response: %d", resp.StatusCode)
+				if resp.StatusCode == http.StatusOK {
 					logger.Info("server paused")
 				} else {
-					logger.Error("pause failed %d", statusCode)
+					logger.Error("pause failed %d", resp.StatusCode)
 				}
 			}
 			return nil
@@ -610,16 +614,17 @@ var serverCmd = &cobra.Command{
 		unpause := func() error {
 			if configured {
 				logger.Info("server unpause requested")
-				statusCode, err := util.HTTPGetStatus(http.DefaultClient, fmt.Sprintf("http://127.0.0.1:%d/control/unpause", port))
+				resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/control/unpause", port))
 				if err != nil {
 					logger.Error("unpause failed: %s", err)
 					return err
 				}
-				logger.Debug("unpause response: %d", statusCode)
-				if statusCode == http.StatusOK {
+				resp.Body.Close()
+				logger.Debug("unpause response: %d", resp.StatusCode)
+				if resp.StatusCode == http.StatusOK {
 					logger.Info("server unpaused")
 				} else {
-					logger.Error("unpause failed %s", statusCode)
+					logger.Error("unpause failed %s", resp.StatusCode)
 				}
 			}
 			return nil
@@ -695,7 +700,7 @@ var serverCmd = &cobra.Command{
 			}
 
 			// if we get here our new binary is in place and we can restart
-			statusCode, err := util.HTTPGetStatus(http.DefaultClient, fmt.Sprintf("http://127.0.0.1:%d/restart", parentPort))
+			resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/restart", parentPort))
 			if err != nil {
 				logger.Fatal("restart failed: %s", err)
 				return notification.UpgradeResponse{
@@ -705,7 +710,8 @@ var serverCmd = &cobra.Command{
 					Version:   versionWithoutV,
 				}
 			} else {
-				logger.Debug("restart response: %d", statusCode)
+				resp.Body.Close()
+				logger.Debug("restart response: %d", resp.StatusCode)
 				return notification.UpgradeResponse{
 					Success:   true,
 					SessionID: sessionId,
@@ -723,19 +729,21 @@ var serverCmd = &cobra.Command{
 				logger.Error("no session ID to rotate logs")
 				return nil
 			}
-			statusCode, buf, err := util.HTTPGetBody(http.DefaultClient, fmt.Sprintf("http://127.0.0.1:%d/control/logfile", port))
+			resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/control/logfile", port))
 			if err != nil {
-				if statusCode == 0 {
-					logger.Error("logfile failed: %s", err)
-				} else {
-					logger.Debug("logfile response: %d", statusCode)
-					logger.Error("failed to read body: %s", err)
-				}
+				logger.Error("logfile failed: %s", err)
 				return nil
 			}
-			logger.Debug("logfile response: %d", statusCode)
-			if statusCode != http.StatusOK {
-				logger.Error("logfile failed: %d", statusCode)
+			defer resp.Body.Close()
+			logger.Debug("logfile response: %d", resp.StatusCode)
+			if resp.StatusCode != http.StatusOK {
+				logger.Error("logfile failed: %d", resp.StatusCode)
+				return nil
+			}
+
+			buf, err := io.ReadAll(resp.Body)
+			if err != nil {
+				logger.Error("failed to read body: %s", err)
 				return nil
 			}
 			logFile := string(buf)
