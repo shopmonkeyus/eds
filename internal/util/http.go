@@ -89,3 +89,30 @@ func NewHTTPRetry(req *http.Request, opts ...HTTPRetryOption) *HTTPRetry {
 	}
 	return &retry
 }
+
+// HTTPGetStatus performs an HTTP GET request, closes the response body, and returns the status code.
+func HTTPGetStatus(client *http.Client, url string) (int, error) {
+	resp, err := client.Get(url)
+	if err != nil {
+		return 0, err
+	}
+	resp.Body.Close()
+	return resp.StatusCode, nil
+}
+
+// HTTPGetBody performs an HTTP GET request, closes the response body, and returns the status code and body on 200 OK.
+func HTTPGetBody(client *http.Client, url string) (int, []byte, error) {
+	resp, err := client.Get(url)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return resp.StatusCode, nil, nil
+	}
+	buf, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return resp.StatusCode, nil, err
+	}
+	return resp.StatusCode, buf, nil
+}
