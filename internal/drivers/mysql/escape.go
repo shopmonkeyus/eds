@@ -37,25 +37,25 @@ func quoteValue(arg any) string {
 	case nil:
 		return "NULL"
 	case int:
-		buf = strconv.AppendInt(buf, int64(v), 10)
+		buf = appendSQLArgInt(buf, v)
 	case int8:
-		buf = strconv.AppendInt(buf, int64(v), 10)
+		buf = appendSQLArgInt(buf, v)
 	case int16:
-		buf = strconv.AppendInt(buf, int64(v), 10)
+		buf = appendSQLArgInt(buf, v)
 	case int32:
-		buf = strconv.AppendInt(buf, int64(v), 10)
+		buf = appendSQLArgInt(buf, v)
 	case int64:
-		buf = strconv.AppendInt(buf, v, 10)
+		buf = appendSQLArgInt(buf, v)
 	case uint:
-		buf = strconv.AppendUint(buf, uint64(v), 10)
+		buf = appendSQLArgUint(buf, v)
 	case uint8:
-		buf = strconv.AppendUint(buf, uint64(v), 10)
+		buf = appendSQLArgUint(buf, v)
 	case uint16:
-		buf = strconv.AppendUint(buf, uint64(v), 10)
+		buf = appendSQLArgUint(buf, v)
 	case uint32:
-		buf = strconv.AppendUint(buf, uint64(v), 10)
+		buf = appendSQLArgUint(buf, v)
 	case uint64:
-		buf = strconv.AppendUint(buf, v, 10)
+		buf = appendSQLArgUint(buf, v)
 	case float32:
 		buf = strconv.AppendFloat(buf, float64(v), 'g', -1, 32)
 	case float64:
@@ -137,9 +137,9 @@ func quoteValue(arg any) string {
 		kind := reflectTp.Kind()
 		switch kind {
 		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-			buf = strconv.AppendInt(buf, reflect.ValueOf(arg).Int(), 10)
+			buf = appendSQLArgInt(buf, reflect.ValueOf(arg).Int())
 		case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-			buf = strconv.AppendUint(buf, reflect.ValueOf(arg).Uint(), 10)
+			buf = appendSQLArgUint(buf, reflect.ValueOf(arg).Uint())
 		case reflect.Float32:
 			buf = strconv.AppendFloat(buf, reflect.ValueOf(arg).Float(), 'g', -1, 32)
 		case reflect.Float64:
@@ -153,6 +153,14 @@ func quoteValue(arg any) string {
 		}
 	}
 	return string(buf)
+}
+
+func appendSQLArgInt[T ~int | ~int8 | ~int16 | ~int32 | ~int64](buf []byte, v T) []byte {
+	return strconv.AppendInt(buf, int64(v), 10)
+}
+
+func appendSQLArgUint[T ~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64](buf []byte, v T) []byte {
+	return strconv.AppendUint(buf, uint64(v), 10)
 }
 
 func appendSQLArgBool(buf []byte, v bool) []byte {
