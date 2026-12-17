@@ -2,6 +2,7 @@ package mysql
 
 import (
 	"encoding/json"
+	"math"
 	"os"
 	"testing"
 	"time"
@@ -52,6 +53,31 @@ func TestQuoteValue(t *testing.T) {
 	assert.Equal(t, `'2021-01-01 00:00:00'`, quoteValue(&tv))
 	assert.Equal(t, `'2024-07-09 18:28:03.69708'`, quoteValue("2024-07-09T18:28:03.69708Z"))
 	assert.Equal(t, `'2024-07-09 18:28:03'`, quoteValue("2024-07-09T18:28:03Z"))
+}
+
+func TestAppendSQLArgInt(t *testing.T) {
+	type customInt int64
+
+	assert.Equal(t, "0", string(appendSQLArgInt(nil, int(0))))
+	assert.Equal(t, "-128", string(appendSQLArgInt(nil, int8(math.MinInt8))))
+	assert.Equal(t, "32767", string(appendSQLArgInt(nil, int16(math.MaxInt16))))
+	assert.Equal(t, "-2147483648", string(appendSQLArgInt(nil, int32(math.MinInt32))))
+	assert.Equal(t, "9223372036854775807", string(appendSQLArgInt(nil, int64(math.MaxInt64))))
+	assert.Equal(t, "-9223372036854775808", string(appendSQLArgInt(nil, int64(math.MinInt64))))
+	assert.Equal(t, "-42", string(appendSQLArgInt(nil, customInt(-42))))
+	assert.Equal(t, "prefix:123", string(appendSQLArgInt([]byte("prefix:"), 123)))
+}
+
+func TestAppendSQLArgUint(t *testing.T) {
+	type customUint uint64
+
+	assert.Equal(t, "0", string(appendSQLArgUint(nil, uint(0))))
+	assert.Equal(t, "255", string(appendSQLArgUint(nil, uint8(math.MaxUint8))))
+	assert.Equal(t, "65535", string(appendSQLArgUint(nil, uint16(math.MaxUint16))))
+	assert.Equal(t, "4294967295", string(appendSQLArgUint(nil, uint32(math.MaxUint32))))
+	assert.Equal(t, "18446744073709551615", string(appendSQLArgUint(nil, uint64(math.MaxUint64))))
+	assert.Equal(t, "42", string(appendSQLArgUint(nil, customUint(42))))
+	assert.Equal(t, "prefix:123", string(appendSQLArgUint([]byte("prefix:"), uint(123))))
 }
 
 func getOrderSchema() *internal.Schema {
