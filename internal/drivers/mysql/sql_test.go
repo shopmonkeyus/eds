@@ -42,17 +42,50 @@ func TestQuoteValue(t *testing.T) {
 	assert.Equal(t, "X'00ff'", quoteValue([]byte{0, 255}))
 	assert.Equal(t, `'a','b'`, quoteValue([]string{"a", "b"}))
 	assert.Equal(t, "1", quoteValue(1))
+	assert.Equal(t, "-8", quoteValue(int8(-8)))
+	assert.Equal(t, "-16", quoteValue(int16(-16)))
+	assert.Equal(t, "-32", quoteValue(int32(-32)))
+	assert.Equal(t, "-64", quoteValue(int64(-64)))
+	assert.Equal(t, "1", quoteValue(uint(1)))
+	assert.Equal(t, "8", quoteValue(uint8(8)))
+	assert.Equal(t, "16", quoteValue(uint16(16)))
+	assert.Equal(t, "32", quoteValue(uint32(32)))
+	assert.Equal(t, "64", quoteValue(uint64(64)))
+	assert.Equal(t, "1.5", quoteValue(float32(1.5)))
 	assert.Equal(t, "1.1", quoteValue(1.1))
 	assert.Equal(t, "1", quoteValue(true))
 	assert.Equal(t, "0", quoteValue(false))
 	assert.Equal(t, "NULL", quoteValue(nil))
+	assert.Equal(t, "NULL", quoteValue([]byte(nil)))
+	assert.Equal(t, `'{"a":1}'`, quoteValue(json.RawMessage(`{"a":1}`)))
+	assert.Equal(t, "1.5,2.5", quoteValue([]float32{1.5, 2.5}))
+	assert.Equal(t, "1.1,2.2", quoteValue([]float64{1.1, 2.2}))
 	assert.Equal(t, `'{"a":"b"}'`, quoteValue(map[string]any{"a": "b"}))
 	assert.Equal(t, `'[{"a":"b"}]'`, quoteValue([]interface{}{map[string]any{"a": "b"}}))
 	tv := time.Date(2021, 1, 1, 0, 0, 0, 0, time.UTC)
 	assert.Equal(t, `'2021-01-01 00:00:00'`, quoteValue(tv))
 	assert.Equal(t, `'2021-01-01 00:00:00'`, quoteValue(&tv))
+	var zeroTime time.Time
+	assert.Equal(t, "'0000-00-00'", quoteValue(zeroTime))
+	assert.Equal(t, "'0000-00-00'", quoteValue(&zeroTime))
 	assert.Equal(t, `'2024-07-09 18:28:03.69708'`, quoteValue("2024-07-09T18:28:03.69708Z"))
 	assert.Equal(t, `'2024-07-09 18:28:03'`, quoteValue("2024-07-09T18:28:03Z"))
+	assert.Equal(t, `'1970-01-01 00:00:01'`, quoteValue("1960-01-01T00:00:00Z"))
+
+	// reflection fallback cases
+	type myInt int32
+	type myUint uint32
+	type myFloat32 float32
+	type myFloat64 float64
+	type myBool bool
+	type myString string
+	assert.Equal(t, "-7", quoteValue(myInt(-7)))
+	assert.Equal(t, "7", quoteValue(myUint(7)))
+	assert.Equal(t, "1.5", quoteValue(myFloat32(1.5)))
+	assert.Equal(t, "2.5", quoteValue(myFloat64(2.5)))
+	assert.Equal(t, "1", quoteValue(myBool(true)))
+	assert.Equal(t, "'hello'", quoteValue(myString("hello")))
+	assert.Panics(t, func() { quoteValue(struct{}{}) })
 }
 
 func TestAppendSQLArgInt(t *testing.T) {
