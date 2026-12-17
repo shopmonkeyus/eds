@@ -566,6 +566,7 @@ var serverCmd = &cobra.Command{
 					logger.Error("restart failed: %s", err)
 					return
 				}
+				resp.Body.Close()
 				logger.Debug("restart response: %d", resp.StatusCode)
 			}
 		}
@@ -578,6 +579,7 @@ var serverCmd = &cobra.Command{
 					logger.Fatal("shutdown failed: %s", err)
 					return
 				}
+				resp.Body.Close()
 				logger.Debug("shutdown response: %d", resp.StatusCode)
 				if deleted {
 					logger.Info("shutdown successful")
@@ -598,6 +600,7 @@ var serverCmd = &cobra.Command{
 					logger.Error("pause failed: %s", err)
 					return err
 				}
+				resp.Body.Close()
 				logger.Debug("pause response: %d", resp.StatusCode)
 				if resp.StatusCode == http.StatusOK {
 					logger.Info("server paused")
@@ -616,6 +619,7 @@ var serverCmd = &cobra.Command{
 					logger.Error("unpause failed: %s", err)
 					return err
 				}
+				resp.Body.Close()
 				logger.Debug("unpause response: %d", resp.StatusCode)
 				if resp.StatusCode == http.StatusOK {
 					logger.Info("server unpaused")
@@ -706,6 +710,7 @@ var serverCmd = &cobra.Command{
 					Version:   versionWithoutV,
 				}
 			} else {
+				resp.Body.Close()
 				logger.Debug("restart response: %d", resp.StatusCode)
 				return notification.UpgradeResponse{
 					Success:   true,
@@ -729,12 +734,12 @@ var serverCmd = &cobra.Command{
 				logger.Error("logfile failed: %s", err)
 				return nil
 			}
+			defer resp.Body.Close()
 			logger.Debug("logfile response: %d", resp.StatusCode)
 			if resp.StatusCode != http.StatusOK {
 				logger.Error("logfile failed: %d", resp.StatusCode)
 				return nil
 			}
-			defer resp.Body.Close()
 
 			buf, err := io.ReadAll(resp.Body)
 			if err != nil {
