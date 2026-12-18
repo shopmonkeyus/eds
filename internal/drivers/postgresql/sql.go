@@ -20,7 +20,12 @@ import (
 
 const magicEscape = "$_H_$"
 
-var safeCharacters = regexp.MustCompile(`^["/.,;:$%/@!#$%^&*(){}\[\]|\\<>?~a-zA-Z0-9_\- ]+$`)
+// Text holding the tag, or ending with all of it but the last dollar, would close a dollar-quoted literal early.
+const magicEscapeOpening = "$_H_"
+
+// No backslash: a database with standard_conforming_strings off reads it as an escape inside '...'. A dollar-quoted
+// literal never does.
+var safeCharacters = regexp.MustCompile(`^["/.,;:$%/@!#$%^&*(){}\[\]|<>?~a-zA-Z0-9_\- ]+$`)
 
 var badCharacters = regexp.MustCompile(`\x00`) // in v1 we have the null character that show up in messages
 
@@ -30,6 +35,9 @@ func quoteString(str string) string {
 	}
 	if len(str) == 0 || safeCharacters.MatchString(str) {
 		return `'` + str + `'`
+	}
+	if strings.Contains(str, magicEscapeOpening) {
+		return pq.QuoteLiteral(str)
 	}
 	return magicEscape + str + magicEscape
 }
