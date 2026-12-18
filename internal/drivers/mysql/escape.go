@@ -18,87 +18,15 @@
 package mysql
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"reflect"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
-	"unsafe"
 )
-
-// Slice converts string to slice without copy.
-// Use at your own risk.
-func slice(s string) []byte {
-	return unsafe.Slice(unsafe.StringData(s), len(s))
-}
-
-func reserveBuffer(buf []byte, appendSize int) []byte {
-	newSize := len(buf) + appendSize
-	if cap(buf) < newSize {
-		newBuf := make([]byte, len(buf)*2+appendSize)
-		copy(newBuf, buf)
-		buf = newBuf
-	}
-	return buf[:newSize]
-}
-
-// escapeBytesBackslash will escape []byte into the buffer, with backslash.
-func escapeBytesBackslash(buf []byte, v []byte) []byte {
-	pos := len(buf)
-	buf = reserveBuffer(buf, len(v)*2)
-
-	for _, c := range v {
-		switch c {
-		case '\x00':
-			buf[pos] = '\\'
-			buf[pos+1] = '0'
-			pos += 2
-		case '\n':
-			buf[pos] = '\\'
-			buf[pos+1] = 'n'
-			pos += 2
-		case '\r':
-			buf[pos] = '\\'
-			buf[pos+1] = 'r'
-			pos += 2
-		case '\x1a':
-			buf[pos] = '\\'
-			buf[pos+1] = 'Z'
-			pos += 2
-		case '\'':
-			buf[pos] = '\\'
-			buf[pos+1] = '\''
-			pos += 2
-		case '"':
-			buf[pos] = '\\'
-			buf[pos+1] = '"'
-			pos += 2
-		case '\\':
-			buf[pos] = '\\'
-			buf[pos+1] = '\\'
-			pos += 2
-		default:
-			buf[pos] = c
-			pos++
-		}
-	}
-
-	return buf[:pos]
-}
-
-// EscapeString is used by session/bootstrap.go, which has some
-// dynamic query building cases not well handled by this package.
-// For normal usage, please use EscapeSQL instead!
-func EscapeString(s string) string {
-	buf := make([]byte, 0, len(s))
-	return string(escapeStringBackslash(buf, s))
-}
-
-// escapeStringBackslash will escape string into the buffer, with backslash.
-func escapeStringBackslash(buf []byte, v string) []byte {
-	return escapeBytesBackslash(buf, slice(v))
-}
 
 var looksLikeJSONTimestamp = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(.\d{1,})?Z$`)
 
@@ -109,25 +37,25 @@ func quoteValue(arg any) string {
 	case nil:
 		return "NULL"
 	case int:
-		buf = strconv.AppendInt(buf, int64(v), 10)
+		buf = appendSQLArgInt(buf, v)
 	case int8:
-		buf = strconv.AppendInt(buf, int64(v), 10)
+		buf = appendSQLArgInt(buf, v)
 	case int16:
-		buf = strconv.AppendInt(buf, int64(v), 10)
+		buf = appendSQLArgInt(buf, v)
 	case int32:
-		buf = strconv.AppendInt(buf, int64(v), 10)
+		buf = appendSQLArgInt(buf, v)
 	case int64:
-		buf = strconv.AppendInt(buf, v, 10)
+		buf = appendSQLArgInt(buf, v)
 	case uint:
-		buf = strconv.AppendUint(buf, uint64(v), 10)
+		buf = appendSQLArgUint(buf, v)
 	case uint8:
-		buf = strconv.AppendUint(buf, uint64(v), 10)
+		buf = appendSQLArgUint(buf, v)
 	case uint16:
-		buf = strconv.AppendUint(buf, uint64(v), 10)
+		buf = appendSQLArgUint(buf, v)
 	case uint32:
-		buf = strconv.AppendUint(buf, uint64(v), 10)
+		buf = appendSQLArgUint(buf, v)
 	case uint64:
-		buf = strconv.AppendUint(buf, v, 10)
+		buf = appendSQLArgUint(buf, v)
 	case float32:
 		buf = strconv.AppendFloat(buf, float64(v), 'g', -1, 32)
 	case float64:
@@ -151,15 +79,13 @@ func quoteValue(arg any) string {
 			buf = append(buf, '\'')
 		}
 	case json.RawMessage:
-		buf = append(buf, '\'')
-		buf = escapeBytesBackslash(buf, v)
-		buf = append(buf, '\'')
+		buf = appendSQLArgString(buf, string(v))
 	case []byte:
 		if v == nil {
 			buf = append(buf, "NULL"...)
 		} else {
-			buf = append(buf, "_binary'"...)
-			buf = escapeBytesBackslash(buf, v)
+			buf = append(buf, "X'"...)
+			buf = hex.AppendEncode(buf, v)
 			buf = append(buf, '\'')
 		}
 	case string:
@@ -183,9 +109,7 @@ func quoteValue(arg any) string {
 			if i > 0 {
 				buf = append(buf, ',')
 			}
-			buf = append(buf, '\'')
-			buf = escapeStringBackslash(buf, k)
-			buf = append(buf, '\'')
+			buf = appendSQLArgString(buf, k)
 		}
 	case []float32:
 		for i, k := range v {
@@ -203,23 +127,19 @@ func quoteValue(arg any) string {
 		}
 	case map[string]interface{}:
 		jv, _ := json.Marshal(v)
-		buf = append(buf, '\'')
-		buf = escapeBytesBackslash(buf, jv)
-		buf = append(buf, '\'')
+		buf = appendSQLArgString(buf, string(jv))
 	case []interface{}:
 		jv, _ := json.Marshal(v)
-		buf = append(buf, '\'')
-		buf = escapeBytesBackslash(buf, jv)
-		buf = append(buf, '\'')
+		buf = appendSQLArgString(buf, string(jv))
 	default:
 		// slow path based on reflection
 		reflectTp := reflect.TypeOf(arg)
 		kind := reflectTp.Kind()
 		switch kind {
 		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-			buf = strconv.AppendInt(buf, reflect.ValueOf(arg).Int(), 10)
+			buf = appendSQLArgInt(buf, reflect.ValueOf(arg).Int())
 		case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-			buf = strconv.AppendUint(buf, reflect.ValueOf(arg).Uint(), 10)
+			buf = appendSQLArgUint(buf, reflect.ValueOf(arg).Uint())
 		case reflect.Float32:
 			buf = strconv.AppendFloat(buf, reflect.ValueOf(arg).Float(), 'g', -1, 32)
 		case reflect.Float64:
@@ -235,6 +155,14 @@ func quoteValue(arg any) string {
 	return string(buf)
 }
 
+func appendSQLArgInt[T ~int | ~int8 | ~int16 | ~int32 | ~int64](buf []byte, v T) []byte {
+	return strconv.AppendInt(buf, int64(v), 10)
+}
+
+func appendSQLArgUint[T ~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64](buf []byte, v T) []byte {
+	return strconv.AppendUint(buf, uint64(v), 10)
+}
+
 func appendSQLArgBool(buf []byte, v bool) []byte {
 	if v {
 		return append(buf, '1')
@@ -242,9 +170,16 @@ func appendSQLArgBool(buf []byte, v bool) []byte {
 	return append(buf, '0')
 }
 
+// MySQL may run with NO_BACKSLASH_ESCAPES, where a backslash is a plain character.
+// A string with a quote, backslash or NUL is sent as a utf8mb4 hex literal, which
+// reads the same in either mode; any other string needs no escaping
 func appendSQLArgString(buf []byte, s string) []byte {
+	if strings.ContainsAny(s, "'\\\x00") { // single quote, single backslash, and NUL character
+		buf = append(buf, "_utf8mb4 X'"...)
+		buf = hex.AppendEncode(buf, []byte(s))
+		return append(buf, '\'')
+	}
 	buf = append(buf, '\'')
-	buf = escapeStringBackslash(buf, s)
-	buf = append(buf, '\'')
-	return buf
+	buf = append(buf, s...)
+	return append(buf, '\'')
 }
